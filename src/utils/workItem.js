@@ -57,6 +57,31 @@ const text = (max = 5000) => Joi.string().trim().allow("").max(max);
 
 const assigneeSchema = Joi.object({ assignedTo: link.required() });
 
+// Shown with every record that has the field
+const LINKED = [
+  { path: "epic", select: "epicId title status" },
+  { path: "feature", select: "featureId title status" },
+  { path: "story", select: "storyId title status" },
+  { path: "testCase", select: "testCaseId scenario status" },
+  { path: "associatedStory", select: "storyId title status" },
+  { path: "impactedStory", select: "storyId title status" },
+  { path: "release", select: "name status" },
+  { path: "sprint", select: "name status" },
+];
+
+// Columns that can be searched as ?f_<column>=text
+const COLUMNS = [
+  "title", "scenario", "description", "acceptanceCriteria", "status", "priority",
+  "severity", "category", "environment", "team", "client", "labels",
+  "project", "module", "assignedTo", "epic", "feature", "story", "release", "sprint",
+];
+
+const checkDates = (item) => {
+  if (item.startDate && item.endDate && item.endDate < item.startDate) {
+    throw httpError(400, "The end date is before the start date");
+  }
+};
+
 const createService = ({
   Model,
   page,
@@ -71,6 +96,8 @@ const createService = ({
   searchFields,
   filterFields,
   onAssign = () => {},
+  onUpdate = () => {},
+  onRemove = () => {},
   sort = { createdAt: -1 },
 }) => {
   const withDetails = (query) =>
@@ -79,6 +106,7 @@ const createService = ({
       { path: "module", select: "name" },
       { path: "assignedTo", select: "name email role isActive" },
       { path: ownerField, select: "name email role" },
+      ...LINKED.filter((item) => Model.schema.path(item.path)),
       ...populate,
     ].reduce((current, item) => current.populate(item), query);
 
@@ -109,6 +137,7 @@ const createService = ({
   const create = async (data, user) => {
     await access.checkProjectAccess(data.project, user);
     await access.checkLinks(data, data.project);
+    await access.connectParents(data, Model);
 
     if (!data.assignedTo) data.assignedTo = null;
 
@@ -127,6 +156,7 @@ const createService = ({
       history: [{ action: "Created", by: access.userIdOf(user) }],
     });
 
+    checkDates(item);
     if (item.assignedTo) onAssign(item);
 
     await item.save();
@@ -140,11 +170,28 @@ const createService = ({
     const filter = await access.visibleFilter(user, page, ownerField);
     const and = filter.$and || [];
 
-    for (const field of ["project", "module", "story", "testCase"]) {
+    for (const field of ["project", "module", "epic", "feature", "story", "testCase", "release", "sprint"]) {
       if (query[field] && Model.schema.path(field)) {
         access.checkObjectId(query[field], `Invalid ${field} filter`);
         and.push({ [field]: query[field] });
       }
+    }
+
+    // Work that is not planned yet
+    if (query.backlog === "true" && Model.schema.path("sprint")) and.push({ sprint: null });
+
+    for (const field of [idField, ...COLUMNS]) {
+      const value = String(query[`f_${field}`] || "").trim();
+      const column = Model.schema.path(field);
+      if (!value || !column) continue;
+
+      const search = new RegExp(access.escapeRegex(value), "i");
+      const linked = column.options.ref && mongoose.model(column.options.ref);
+      and.push({
+        [field]: linked
+          ? { $in: await linked.find({ [linked.schema.path("name") ? "name" : "title"]: search }).distinct("_id") }
+          : search,
+      });
     }
 
     for (const field of filterFields) {
@@ -208,11 +255,14 @@ const createService = ({
     }
 
     await access.checkLinks(data, item.project);
+    await access.connectParents(data, Model, item);
     item.set(data);
+    checkDates(item);
 
     if (item.isModified()) {
       item.history.push({ action: "Edited", by: access.userIdOf(user) });
       await item.save();
+      await onUpdate(item);
     }
 
     return full(item._id);
@@ -248,6 +298,7 @@ const createService = ({
     item.deletedAt = new Date();
     item.deletedBy = access.userIdOf(user);
     await item.save();
+    await onRemove(item);
   };
 
   return { create, list, get, update, assign, remove, load, full };

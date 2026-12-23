@@ -113,7 +113,7 @@ test("assigned work is always visible to the assignee, even with pages switched 
   await admin.put(`/permissions/${ravi.id}`).send({ permissions: off }).expect(200);
 
   const kinds = [
-    ["/stories", "stories", { title: "Story for Ravi" }, "In Progress"],
+    ["/stories", "stories", { title: "Story for Ravi" }, "Dev In Progress"],
     ["/tasks", "tasks", { title: "Task for Ravi" }, "In Progress"],
     ["/testcases", "testCases", { scenario: "Test for Ravi" }, "Pass"],
     ["/defects", "defects", { title: "Defect for Ravi" }, "Resolved"],

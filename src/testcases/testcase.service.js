@@ -21,7 +21,7 @@ const service = createService({
       field: "testCaseId",
       filter: { project },
     }),
-  populate: [{ path: "story", select: "storyId title status" }],
+  populate: [],
   searchFields: ["testCaseId", "scenario", "steps", "expectedResult"],
   filterFields: ["status"],
   sort: { testCaseId: 1 },

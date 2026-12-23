@@ -72,7 +72,7 @@ const deleteModule = async (id) => {
   if (!item) throw httpError(404, "Module not found");
 
   await Promise.all(
-    Object.values(LINKED).map((model) =>
+    [...Object.values(LINKED), "Epic", "Feature"].map((model) =>
       mongoose.model(model).updateMany({ module: id }, { $set: { module: null } })
     )
   );

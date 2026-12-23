@@ -194,6 +194,10 @@ app.use(
 );
 
 app.use("/api/modules", moduleRoutes);
+app.use("/api/epics", require("./epics/epic.routes"));
+app.use("/api/features", require("./features/feature.routes"));
+app.use("/api/planning", require("./planning/planning.routes"));
+app.use("/api/links", require("./links/link.routes"));
 app.use("/api/stories", storyRoutes);
 app.use("/api/testcases", testCaseRoutes);
 app.use("/api/defects", defectRoutes);

@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { baseFields, ref } = require("../utils/workItem");
+const { extraFields, word } = require("../utils/workExtras");
 
 const DEFECT_STATUSES = [
   "New",
@@ -18,11 +19,15 @@ const DEFECT_STATUSES = [
 const CLOSED_STATUSES = ["Closed", "Duplicate", "Rejected", "Not a Defect"];
 const SEVERITIES = ["Critical", "Major", "Minor", "Trivial"];
 
+const CATEGORIES = ["Defect", "Enhancement", "Change Request", "Query"];
+const EXECUTION_TYPES = ["Manual", "Automation"];
+
 const person = { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true };
 
 const defectSchema = new mongoose.Schema(
   {
     ...baseFields,
+    ...extraFields,
     defectId: { type: String, unique: true, sparse: true },
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: "" },
@@ -34,25 +39,11 @@ const defectSchema = new mongoose.Schema(
     status: { type: String, enum: DEFECT_STATUSES, default: "New" },
     story: ref("Story"),
     testCase: ref("TestCase"),
+    feature: ref("Feature"),
+    category: { type: String, enum: CATEGORIES, default: "Defect" },
+    environment: word,
+    executionType: { type: String, enum: ["", ...EXECUTION_TYPES], default: "" },
     reportedBy: person,
-    attachments: [
-      {
-        originalName: String,
-        fileName: String,
-        mimeType: String,
-        kind: { type: String, enum: ["image", "video"] },
-        size: Number,
-        uploadedBy: person,
-        uploadedAt: { type: Date, default: Date.now },
-      },
-    ],
-    comments: [
-      {
-        text: { type: String, required: true, trim: true },
-        by: person,
-        at: { type: Date, default: Date.now },
-      },
-    ],
   },
   { timestamps: true }
 );
@@ -66,3 +57,5 @@ module.exports = Defect;
 module.exports.DEFECT_STATUSES = DEFECT_STATUSES;
 module.exports.CLOSED_STATUSES = CLOSED_STATUSES;
 module.exports.SEVERITIES = SEVERITIES;
+module.exports.CATEGORIES = CATEGORIES;
+module.exports.EXECUTION_TYPES = EXECUTION_TYPES;

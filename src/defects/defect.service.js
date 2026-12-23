@@ -1,11 +1,9 @@
-const fs = require("fs/promises");
-
 const Defect = require("./defect.model");
 const access = require("../utils/access");
 const httpError = require("../utils/httpError");
 const { nextId } = require("../utils/nextId");
 const { createService } = require("../utils/workItem");
-const { MAX_FILES, filePath, inspectFile } = require("./defect.files");
+const { createExtras, extraPopulate } = require("../utils/workExtras");
 
 const makeDefectId = () =>
   nextId({ key: "defect", prefix: "BUG-", Model: Defect, field: "defectId" });
@@ -20,12 +18,7 @@ const service = createService({
   idField: "defectId",
   ownerField: "reportedBy",
   makeId: makeDefectId,
-  populate: [
-    { path: "story", select: "storyId title status" },
-    { path: "testCase", select: "testCaseId scenario status" },
-    { path: "comments.by", select: "name" },
-    { path: "attachments.uploadedBy", select: "name" },
-  ],
+  populate: extraPopulate,
   searchFields: ["defectId", "title", "description"],
   filterFields: ["status", "severity", "priority"],
   // New <-> Assigned follows the assignee
@@ -104,102 +97,9 @@ const changeStatus = async (id, { status, note = "" }, user) => {
   return service.full(defect._id);
 };
 
-const addComment = async (id, text, user) => {
-  const defect = await service.load(id, user);
-
-  defect.comments.push({ text, by: access.userIdOf(user) });
-  await defect.save();
-
-  return service.full(defect._id);
-};
-
-/*
-|--------------------------------------------------------------------------
-| Attachments
-|--------------------------------------------------------------------------
-*/
-
-const checkCanAttach = async (id, user) => {
-  const defect = await service.load(id, user);
-  const me = access.userIdOf(user);
-
-  if (
-    !access.isLead(user) &&
-    !access.sameId(defect.reportedBy, me) &&
-    !access.sameId(defect.assignedTo, me)
-  ) {
-    throw httpError(403, "Only the reporter, the assignee, an admin or a manager can add files");
-  }
-
-  if (defect.attachments.length >= MAX_FILES) {
-    throw httpError(400, `A defect can have up to ${MAX_FILES} files`);
-  }
-};
-
-const addAttachment = async (id, file, user) => {
-  try {
-    const details = await inspectFile(file);
-
-    // The filter re-checks the limit, so parallel uploads cannot pass it
-    const updated = await Defect.findOneAndUpdate(
-      { _id: id, [`attachments.${MAX_FILES - 1}`]: { $exists: false } },
-      {
-        $push: {
-          attachments: {
-            originalName: file.originalname,
-            fileName: file.filename,
-            size: file.size,
-            uploadedBy: access.userIdOf(user),
-            ...details,
-          },
-        },
-      }
-    );
-
-    if (!updated) throw httpError(400, `A defect can have up to ${MAX_FILES} files`);
-  } catch (error) {
-    await fs.rm(file.path, { force: true });
-    throw error;
-  }
-
-  return service.full(id);
-};
-
-const findAttachment = async (id, attachmentId, user) => {
-  const defect = await service.load(id, user);
-  const attachment = defect.attachments.id(attachmentId);
-
-  if (!attachment) throw httpError(404, "File not found");
-
-  return { defect, attachment };
-};
-
-const removeAttachment = async (id, attachmentId, user) => {
-  const { defect, attachment } = await findAttachment(id, attachmentId, user);
-
-  if (
-    !access.isLead(user) &&
-    !access.sameId(attachment.uploadedBy, access.userIdOf(user))
-  ) {
-    throw httpError(403, "Only the person who added this file, an admin or a manager can remove it");
-  }
-
-  await Defect.updateOne(
-    { _id: defect._id },
-    { $pull: { attachments: { _id: attachment._id } } }
-  );
-  await fs.rm(filePath(attachment.fileName), { force: true });
-
-  return service.full(defect._id);
-};
-
 module.exports = {
   ...service,
+  ...createExtras({ Model: Defect, service, name: "defect", ownerField: "reportedBy" }),
   makeDefectId,
   changeStatus,
-  addComment,
-  checkCanAttach,
-  addAttachment,
-  findAttachment,
-  removeAttachment,
 };

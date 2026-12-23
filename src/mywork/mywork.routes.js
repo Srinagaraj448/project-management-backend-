@@ -5,6 +5,8 @@ const { handle } = require("../utils/workItem");
 const { userIdOf } = require("../utils/access");
 const Project = require("../projects/project.model");
 const Task = require("../tasks/task.model");
+const Epic = require("../epics/epic.model");
+const Feature = require("../features/feature.model");
 const Story = require("../stories/story.model");
 const TestCase = require("../testcases/testcase.model");
 const Defect = require("../defects/defect.model");
@@ -34,17 +36,17 @@ const findMyWork = async (user) => {
       .sort({ updatedAt: -1 })
       .limit(500);
 
-  const [stories, tasks, testCases, defects] = await Promise.all(
-    [Story, Task, TestCase, Defect].map(find)
+  const [epics, features, stories, tasks, testCases, defects] = await Promise.all(
+    [Epic, Feature, Story, Task, TestCase, Defect].map(find)
   );
 
   const open =
-    stories.filter((item) => item.status !== "Done").length +
+    [...epics, ...features, ...stories].filter((item) => item.status !== "Done").length +
     tasks.filter((item) => item.status !== "Completed").length +
     testCases.filter((item) => item.status === "Not Run").length +
     defects.filter((item) => !Defect.CLOSED_STATUSES.includes(item.status)).length;
 
-  return { stories, tasks, testCases, defects, open };
+  return { epics, features, stories, tasks, testCases, defects, open };
 };
 
 const router = express.Router();

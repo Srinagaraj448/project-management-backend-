@@ -70,6 +70,26 @@ const visibleFilter = async (user, page, ownerField = "createdBy") => {
   return filter;
 };
 
+// A feature decides the epic, and a sprint decides the release.
+// Choosing another epic or release takes the record out of the old one.
+const PARENTS = [
+  ["feature", "epic", "Feature"],
+  ["sprint", "release", "Sprint"],
+];
+
+const connectParents = async (data, Model, item) => {
+  for (const [child, parent, modelName] of PARENTS) {
+    const id = data[child] === undefined ? item?.[child] : data[child];
+    if (!id || !Model.schema.path(child) || !Model.schema.path(parent)) continue;
+
+    const found = await mongoose.model(modelName).findById(id).select(parent).lean();
+    if (!found?.[parent]) continue;
+
+    if (data[child]) data[parent] = found[parent];
+    else if (data[parent] !== undefined && !sameId(data[parent], found[parent])) data[child] = null;
+  }
+};
+
 // Check a person may add records to a project
 const checkProjectAccess = async (projectId, user) => {
   checkObjectId(projectId, "Invalid project ID");
@@ -88,6 +108,12 @@ const checkProjectAccess = async (projectId, user) => {
 
 const LINK_MODELS = {
   module: "Module",
+  epic: "Epic",
+  feature: "Feature",
+  release: "Release",
+  sprint: "Sprint",
+  associatedStory: "Story",
+  impactedStory: "Story",
   story: "Story",
   testCase: "TestCase",
   defect: "Defect",
@@ -159,6 +185,7 @@ module.exports = {
   visibleFilter,
   checkProjectAccess,
   checkLinks,
+  connectParents,
   checkAssignee,
   afterAssign,
   notify,
